@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Market Dashboard</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #21262d;
+      --gold: #f0b90b;
+      --green: #00c076;
+      --red: #ff3a33;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --hover: #1f2937;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Ticker Tape ── */
+    #ticker-tape {
+      position: sticky; top: 0; z-index: 100;
+      background: #0a0e13; border-bottom: 1px solid var(--border);
+    }
+    #ticker-tape-bar { display: flex; align-items: center; height: 46px; }
+    #ticker-widget-wrap { flex: 1; height: 46px; overflow: hidden; }
+    #ticker-widget-wrap .tradingview-widget-container { height: 46px; }
+    #ticker-edit-toggle {
+      flex-shrink: 0; background: none; border: 1px solid var(--border);
+      color: var(--muted); padding: 3px 10px; border-radius: 6px;
+      font-size: 11px; cursor: pointer; margin-right: 10px;
+      transition: all 0.15s;
+    }
+    #ticker-edit-toggle:hover, #ticker-edit-toggle.active { border-color: var(--gold); color: var(--gold); }
+    #ticker-edit-panel {
+      display: none; padding: 12px 14px;
+      border-top: 1px solid var(--border); background: #0d1117;
+    }
+
+    /* ── Edit UI (shared) ── */
+    .edit-hint { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .edit-hint code { background: rgba(255,255,255,0.07); padding: 1px 5px; border-radius: 3px; }
+    .edit-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; min-height: 28px; }
+    .sym-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+      border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 600;
+    }
+    .sym-tag button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0; }
+    .sym-tag button:hover { color: var(--red); }
+    .edit-input-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .edit-input {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 6px; font-size: 12px; outline: none;
+      text-transform: uppercase; min-width: 160px;
+    }
+    .edit-input::placeholder { text-transform: none; color: var(--muted); }
+    .edit-input:focus { border-color: var(--gold); }
+    .edit-label { min-width: 100px; max-width: 120px; }
+    .btn-edit-add {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-edit-add:hover { border-color: var(--gold); color: var(--gold); }
+    .btn-save {
+      background: var(--gold); color: #000; border: none;
+      padding: 6px 16px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .btn-save:hover { opacity: 0.85; }
+    .tab-btns { display: flex; gap: 4px; margin-bottom: 10px; }
+    .tab-btn {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      padding: 4px 12px; border-radius: 6px; font-size: 11px; cursor: pointer; transition: all 0.15s;
+    }
+    .tab-btn.active { background: rgba(240,185,11,0.15); border-color: var(--gold); color: var(--gold); }
+
+    /* ── Header ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 28px 14px; border-bottom: 1px solid var(--border);
+    }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon {
+      width: 32px; height: 32px; background: var(--gold); border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 15px; color: #000;
+    }
+    .logo h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+    .logo span { color: var(--gold); }
+    .header-right { text-align: right; }
+    .clock { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .last-update { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Main layout ── */
+    main { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+    .section-title {
+      font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px;
+      color: var(--muted); margin-bottom: 14px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .btn-edit-section {
+      flex-shrink: 0; background: none; border: 1px solid var(--border); color: var(--muted);
+      padding: 2px 9px; border-radius: 5px; font-size: 10px; cursor: pointer;
+      text-transform: none; letter-spacing: 0; transition: all 0.15s;
+    }
+    .btn-edit-section:hover, .btn-edit-section.active { border-color: var(--gold); color: var(--gold); }
+
+    /* ── Korean Market row (inside global market section) ── */
+    #kr-market-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    /* ── Market Overview (TradingView widget) ── */
+    #market-overview-section { margin-bottom: 28px; }
+    #market-edit-panel {
+      display: none; background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; margin-bottom: 14px;
+    }
+    #market-overview-widget { border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    #market-widget-wrap { height: 400px; }
+    #market-widget-wrap .tradingview-widget-container { height: 100%; }
+
+    /* ── Watchlist ── */
+    #watchlist-section { margin-bottom: 28px; }
+    .watchlist-controls { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .watchlist-input {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 7px 12px; border-radius: 8px; font-size: 13px; outline: none; width: 200px;
+      text-transform: uppercase;
+    }
+    .watchlist-input::placeholder { color: var(--muted); text-transform: none; }
+    .watchlist-input:focus { border-color: var(--gold); }
+    .btn-add {
+      background: var(--gold); color: #000; border: none;
+      padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: opacity 0.15s;
+    }
+    .btn-add:hover { opacity: 0.85; }
+    .watchlist-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px;
+    }
+    .watchlist-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; transition: border-color 0.2s;
+    }
+    .watchlist-card:hover { border-color: #444c56; }
+    .watchlist-card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px 4px;
+    }
+    .symbol-label { font-size: 13px; font-weight: 700; color: var(--gold); letter-spacing: 0.5px; }
+    .btn-remove {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 4px;
+      border-radius: 4px; transition: color 0.15s;
+    }
+    .btn-remove:hover { color: var(--red); }
+    .mini-chart { height: 180px; }
+    .mini-chart .tradingview-widget-container { height: 100%; }
+
+    /* KRX card */
+    .krx-data-area { padding: 8px 14px 14px; }
+    .krx-name { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .krx-price-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+    .krx-price { font-size: 18px; font-weight: 700; }
+    .krx-change { font-size: 13px; font-weight: 600; }
+    .krx-change.up { color: var(--green); }
+    .krx-change.down { color: var(--red); }
+    .krx-sparkline { margin-bottom: 8px; }
+    .krx-naver-link { font-size: 11px; color: var(--muted); text-decoration: none; transition: color 0.15s; }
+    .krx-naver-link:hover { color: var(--gold); }
+    .krx-loading {
+      display: flex; align-items: center; justify-content: center;
+      height: 110px; color: var(--muted); font-size: 12px; gap: 8px;
+    }
+    .krx-error { font-size: 11px; color: var(--muted); text-align: center; padding: 20px 14px; }
+
+    /* ── News ── */
+    #news-section { margin-bottom: 28px; }
+    .news-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .btn-refresh {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 14px; border-radius: 8px; font-size: 12px; cursor: pointer;
+      display: flex; align-items: center; gap: 6px; transition: border-color 0.15s;
+    }
+    .btn-refresh:hover { border-color: var(--gold); color: var(--gold); }
+    .btn-refresh svg { width: 13px; height: 13px; }
+    .btn-refresh.loading svg { animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .news-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+    .news-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px;
+      cursor: pointer; text-decoration: none; color: inherit; display: block;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .news-card:hover { border-color: var(--gold); background: var(--hover); }
+    .news-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .news-source {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+      background: rgba(240,185,11,0.15); color: var(--gold);
+      padding: 2px 7px; border-radius: 4px;
+    }
+    .news-time { font-size: 11px; color: var(--muted); }
+    .news-title {
+      font-size: 13px; font-weight: 600; line-height: 1.5; margin-bottom: 7px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .news-summary {
+      font-size: 12px; color: var(--muted); line-height: 1.55;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+
+    /* ── Insider Trading ── */
+    #insider-section { margin-bottom: 28px; }
+    .insider-controls { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .insider-source-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .insider-source-link {
+      font-size: 11px; color: var(--muted); text-decoration: none;
+      background: var(--card); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 6px; transition: all 0.15s;
+    }
+    .insider-source-link:hover { border-color: var(--gold); color: var(--gold); }
+    .insider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+    .insider-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 16px; text-decoration: none; color: inherit;
+      display: block; transition: border-color 0.2s, background 0.2s;
+    }
+    .insider-card:hover { border-color: var(--gold); background: var(--hover); }
+    .insider-card-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .insider-ticker {
+      font-size: 14px; font-weight: 800; color: var(--gold); letter-spacing: 0.5px;
+    }
+    .insider-type {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
+      padding: 2px 8px; border-radius: 4px;
+    }
+    .insider-type.buy { background: rgba(0,192,118,0.15); color: var(--green); }
+    .insider-type.sell { background: rgba(255,58,51,0.15); color: var(--red); }
+    .insider-company { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+    .insider-person { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .insider-stats { display: flex; gap: 16px; }
+    .insider-stat { }
+    .insider-stat-label { font-size: 10px; color: var(--muted); margin-bottom: 1px; }
+    .insider-stat-value { font-size: 13px; font-weight: 700; }
+    .insider-stat-value.positive { color: var(--green); }
+    .insider-stat-value.negative { color: var(--red); }
+    .insider-date { font-size: 10px; color: var(--muted); margin-top: 8px; }
+
+    /* Loading / placeholder */
+    .news-placeholder, .insider-placeholder {
+      grid-column: 1 / -1; text-align: center; padding: 40px;
+      color: var(--muted); font-size: 13px;
+    }
+    .spinner {
+      display: inline-block; width: 20px; height: 20px;
+      border: 2px solid var(--border); border-top-color: var(--gold);
+      border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 10px;
+    }
+    .spinner-sm {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid var(--border); border-top-color: var(--gold);
+      border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #444c56; }
+
+    @media (max-width: 640px) {
+      header { padding: 14px 16px; }
+      main { padding: 16px 12px; }
+      .clock { font-size: 16px; }
+      .news-grid, .watchlist-grid, .insider-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Ticker Tape ── -->
+<div id="ticker-tape">
+  <div id="ticker-tape-bar">
+    <div id="ticker-widget-wrap"></div>
+    <button id="ticker-edit-toggle" onclick="toggleTickerEdit()">편집</button>
+  </div>
+  <div id="ticker-edit-panel">
+    <div class="edit-hint">예: <code>NASDAQ:AAPL</code>, <code>TVC:GOLD</code>, <code>FX_IDC:USDKRW</code>, <code>BITSTAMP:BTCUSD</code></div>
+    <div id="ticker-tags" class="edit-tags"></div>
+    <div class="edit-input-row">
+      <input class="edit-input" id="ticker-add-sym" placeholder="심볼 (예: NASDAQ:GOOGL)" maxlength="30" />
+      <input class="edit-input edit-label" id="ticker-add-label" placeholder="이름" maxlength="20" />
+      <button class="btn-edit-add" onclick="addTickerSym()">추가</button>
+      <button class="btn-save" onclick="saveAndReloadTicker()">저장 & 적용</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Header ── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">M</div>
+    <h1>Market<span>Dash</span></h1>
+  </div>
+  <div class="header-right">
+    <div class="clock" id="clock">--:--:--</div>
+    <div class="last-update" id="last-update">뉴스 로딩 중...</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Market Overview (TradingView) + Korean Market ── -->
+  <section id="market-overview-section">
+    <div class="section-title">
+      글로벌 마켓
+      <button class="btn-edit-section" id="market-edit-toggle" onclick="toggleMarketEdit()">편집</button>
+    </div>
+    <div id="market-edit-panel">
+      <div class="tab-btns" id="market-tab-btns">
+        <button class="tab-btn active" onclick="switchMarketTab(0)">지수</button>
+        <button class="tab-btn" onclick="switchMarketTab(1)">원자재</button>
+        <button class="tab-btn" onclick="switchMarketTab(2)">암호화폐</button>
+      </div>
+      <div class="edit-hint" id="market-edit-hint">심볼 예시 — 지수: <code>FOREXCOM:SPXUSD</code>, 원자재: <code>TVC:GOLD</code>, 암호화폐: <code>BITSTAMP:BTCUSD</code></div>
+      <div id="market-edit-tags" class="edit-tags"></div>
+      <div class="edit-input-row">
+        <input class="edit-input" id="market-add-sym" placeholder="심볼 (예: INDEX:NKY)" maxlength="40" />
+        <input class="edit-input edit-label" id="market-add-label" placeholder="이름 (예: Nikkei)" maxlength="20" />
+        <button class="btn-edit-add" onclick="addMarketSym()">추가</button>
+        <button class="btn-save" onclick="saveAndReloadMarket()">저장 & 적용</button>
+      </div>
+    </div>
+    <div id="kr-market-row"></div>
+    <div id="market-overview-widget">
+      <div id="market-widget-wrap"></div>
+    </div>
+  </section>
+
+  <!-- ── Watchlist ── -->
+  <section id="watchlist-section">
+    <div class="section-title">관심 종목</div>
+    <div class="watchlist-controls">
+      <input
+        type="text" class="watchlist-input" id="symbol-input"
+        placeholder="종목 추가 (예: MSFT 또는 005930)" maxlength="20"
+      />
+      <button class="btn-add" onclick="addSymbol()">+ 추가</button>
+    </div>
+    <div class="watchlist-grid" id="watchlist-grid"></div>
+  </section>
+
+  <!-- ── News ── -->
+  <section id="news-section">
+    <div class="section-title">최신 금융 뉴스</div>
+    <div class="news-controls">
+      <button class="btn-refresh" id="refresh-btn" onclick="loadNews()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        새로고침
+      </button>
+      <span style="font-size:11px;color:var(--muted);">5분마다 자동 업데이트</span>
+    </div>
+    <div class="news-grid" id="news-grid">
+      <div class="news-placeholder"><div class="spinner"></div><br>뉴스를 불러오는 중...</div>
+    </div>
+  </section>
+
+  <!-- ── Insider Trading ── -->
+  <section id="insider-section">
+    <div class="section-title">인사이더 트레이딩</div>
+    <div class="insider-controls">
+      <button class="btn-refresh" id="insider-refresh-btn" onclick="loadInsider()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        새로고침
+      </button>
+      <div class="insider-source-links">
+        <a class="insider-source-link" href="https://openinsider.com/insider-purchases" target="_blank" rel="noopener">OpenInsider ↗</a>
+        <a class="insider-source-link" href="https://www.secform4.com/" target="_blank" rel="noopener">SEC Form 4 ↗</a>
+        <a class="insider-source-link" href="https://www.insiderdashboard.com/?tab=ceo-buys" target="_blank" rel="noopener">InsiderDashboard ↗</a>
+        <a class="insider-source-link" href="http://insider-monitor.com/" target="_blank" rel="noopener">InsiderMonitor ↗</a>
+      </div>
+    </div>
+    <div class="insider-grid" id="insider-grid">
+      <div class="insider-placeholder"><div class="spinner"></div><br>인사이더 데이터 불러오는 중...</div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+/* ════════════════════════════════════════
+   CLOCK
+════════════════════════════════════════ */
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('ko-KR');
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+/* ════════════════════════════════════════
+   TICKER TAPE
+════════════════════════════════════════ */
+const DEFAULT_TICKER = [
+  { proName: 'FOREXCOM:SPXUSD', title: 'S&P 500' },
+  { proName: 'FOREXCOM:NSXUSD', title: 'NASDAQ' },
+  { proName: 'KRX:KOSPI',       title: 'KOSPI' },
+  { proName: 'KRX:KOSDAQ',      title: 'KOSDAQ' },
+  { proName: 'FX_IDC:USDKRW',   title: 'USD/KRW' },
+  { proName: 'NASDAQ:NVDA',     title: 'NVDA' },
+  { proName: 'NASDAQ:TSLA',     title: 'TSLA' },
+  { proName: 'TVC:GOLD',        title: 'Gold' },
+  { proName: 'NYMEX:CL1!',      title: 'Oil' },
+  { proName: 'BITSTAMP:BTCUSD', title: 'BTC' }
+];
+
+function loadTickerSyms() {
+  const s = localStorage.getItem('ticker_v1');
+  return s ? JSON.parse(s) : [...DEFAULT_TICKER];
+}
+function saveTickerSyms(list) { localStorage.setItem('ticker_v1', JSON.stringify(list)); }
+
+function reloadTickerTape() {
+  const symbols = loadTickerSyms();
+  const wrap = document.getElementById('ticker-widget-wrap');
+  wrap.innerHTML = '<div class="tradingview-widget-container" style="height:46px;"><div class="tradingview-widget-container__widget"></div></div>';
+  const s = document.createElement('script');
+  s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-ticker-tape.js';
+  s.async = true;
+  s.textContent = JSON.stringify({ symbols, showSymbolLogo: true, isTransparent: true, displayMode: 'adaptive', colorTheme: 'dark', locale: 'en' });
+  wrap.querySelector('.tradingview-widget-container').appendChild(s);
+}
+
+function renderTickerTags() {
+  const list = loadTickerSyms();
+  document.getElementById('ticker-tags').innerHTML = list.map((s, i) => `
+    <span class="sym-tag">${s.title || s.proName}<button onclick="removeTickerSym(${i})">×</button></span>
+  `).join('');
+}
+function removeTickerSym(i) { const l = loadTickerSyms(); l.splice(i,1); saveTickerSyms(l); renderTickerTags(); }
+function addTickerSym() {
+  const se = document.getElementById('ticker-add-sym');
+  const le = document.getElementById('ticker-add-label');
+  const sym = se.value.trim().toUpperCase();
+  if (!sym) return;
+  const l = loadTickerSyms();
+  l.push({ proName: sym, title: le.value.trim() || sym.split(':').pop() });
+  saveTickerSyms(l); se.value=''; le.value=''; renderTickerTags();
+}
+function saveAndReloadTicker() { reloadTickerTape(); toggleTickerEdit(false); }
+function toggleTickerEdit(force) {
+  const p = document.getElementById('ticker-edit-panel');
+  const b = document.getElementById('ticker-edit-toggle');
+  const show = force !== undefined ? force : p.style.display === 'none';
+  p.style.display = show ? 'block' : 'none';
+  b.classList.toggle('active', show);
+  if (show) renderTickerTags();
+}
+document.getElementById('ticker-add-sym').addEventListener('keydown', e => { if (e.key==='Enter') addTickerSym(); });
+reloadTickerTape();
+
+/* ════════════════════════════════════════
+   KOREAN MARKET (KOSPI / KOSDAQ)
+════════════════════════════════════════ */
+const KR_SYMBOLS = ['KRX:KOSPI', 'KRX:KOSDAQ', 'US:VOO', 'US:QQQM'];
+
+const KRX_INDEX_MAP = {
+  'KOSPI':  '^KS11',
+  'KOSDAQ': '^KQ11',
+  'KOSPI200': '^KS200'
+};
+
+function isKrx(sym) {
+  return sym.startsWith('KRX:') || /^\d{6}$/.test(sym.split(':').pop());
+}
+
+function krxNaverUrl(sym) {
+  if (sym.startsWith('US:')) return `https://finance.yahoo.com/quote/${sym.replace('US:', '')}`;
+  const code = sym.replace('KRX:', '');
+  if (code === 'KOSPI')  return 'https://finance.naver.com/sise/sise_index.naver?code=KOSPI';
+  if (code === 'KOSDAQ') return 'https://finance.naver.com/sise/sise_index.naver?code=KOSDAQ';
+  return `https://finance.naver.com/item/main.naver?code=${code}`;
+}
+
+async function fetchKrxData(krxSym) {
+  const isUS = krxSym.startsWith('US:');
+  const code = krxSym.replace('KRX:', '').replace('US:', '');
+  const rawSym = isUS ? code : (KRX_INDEX_MAP[code] || (code + '.KS'));
+  // Encode ^ properly in URL path (needed for ^KS11, ^KQ11)
+  const encodedSym = encodeURIComponent(rawSym);
+
+  // Try intraday (1d) first — multi-proxy
+  const url1d = `https://query1.finance.yahoo.com/v8/finance/chart/${encodedSym}?interval=5m&range=1d&includePrePost=false`;
+  let parsed;
+  try { parsed = await fetchJsonViaProxy(url1d); } catch { parsed = null; }
+
+  let result = parsed?.chart?.result?.[0];
+  const intraCloses = result?.indicators?.quote?.[0]?.close?.filter(v => v != null) || [];
+
+  // After-hours / market-closed: intraday returns empty → fall back to 3-month daily candles
+  if (!result || intraCloses.length === 0) {
+    const url3mo = `https://query1.finance.yahoo.com/v8/finance/chart/${encodedSym}?interval=1d&range=3mo&includePrePost=false`;
+    const parsed2 = await fetchJsonViaProxy(url3mo);
+    result = parsed2?.chart?.result?.[0];
+    if (!result) throw new Error('No data');
+  }
+
+  const meta = result.meta;
+  const closes = (result.indicators?.quote?.[0]?.close || []).filter(v => v != null);
+  let changePct = meta.regularMarketChangePercent ?? 0;
+  if (!changePct && meta.chartPreviousClose && meta.regularMarketPrice) {
+    changePct = ((meta.regularMarketPrice - meta.chartPreviousClose) / meta.chartPreviousClose) * 100;
+  }
+  return {
+    price: meta.regularMarketPrice,
+    changePercent: changePct,
+    name: meta.shortName || meta.symbol || code,
+    currency: meta.currency || 'KRW',
+    prices: closes
+  };
+}
+
+function drawSparkline(prices) {
+  if (prices.length < 2) return '';
+  const W = 252, H = 52;
+  const min = Math.min(...prices), max = Math.max(...prices);
+  const range = max - min || 1;
+  const pts = prices.map((p, i) => {
+    const x = (i / (prices.length-1)) * W;
+    const y = H - ((p - min) / range) * (H-6) - 3;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  const color = prices[prices.length-1] >= prices[0] ? '#00c076' : '#ff3a33';
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:52px;display:block;" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function formatPrice(price, currency) {
+  if (currency === 'KRW') return '₩' + Math.round(price).toLocaleString('ko-KR');
+  return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+async function loadKrxCard(sym, cardEl) {
+  const dataArea = cardEl.querySelector('.krx-data-area');
+  try {
+    const d = await fetchKrxData(sym);
+    const isUp = d.changePercent >= 0;
+    const sign = isUp ? '+' : '';
+    dataArea.innerHTML = `
+      <div class="krx-name">${d.name}</div>
+      <div class="krx-price-row">
+        <span class="krx-price">${formatPrice(d.price, d.currency)}</span>
+        <span class="krx-change ${isUp?'up':'down'}">${sign}${d.changePercent.toFixed(2)}%</span>
+      </div>
+      <div class="krx-sparkline">${drawSparkline(d.prices)}</div>
+      <a class="krx-naver-link" href="${krxNaverUrl(sym)}" target="_blank" rel="noopener">${sym.startsWith('US:') ? 'Yahoo Finance에서 보기 →' : '네이버 금융에서 더 보기 →'}</a>
+    `;
+  } catch {
+    // Try .KQ exchange fallback for KOSDAQ-listed stocks
+    const code = sym.replace('KRX:','');
+    if (!KRX_INDEX_MAP[code]) {
+      try {
+        const kqSym = encodeURIComponent(code + '.KQ');
+        // Try intraday first, fall back to 3mo daily if empty
+        let result = null;
+        const url1d = `https://query1.finance.yahoo.com/v8/finance/chart/${kqSym}?interval=5m&range=1d&includePrePost=false`;
+        try {
+          const p = await fetchJsonViaProxy(url1d);
+          const r = p?.chart?.result?.[0];
+          if (r && (r.indicators?.quote?.[0]?.close || []).filter(v=>v!=null).length > 0) result = r;
+        } catch {}
+        if (!result) {
+          const url3mo = `https://query1.finance.yahoo.com/v8/finance/chart/${kqSym}?interval=1d&range=3mo&includePrePost=false`;
+          const p2 = await fetchJsonViaProxy(url3mo);
+          result = p2?.chart?.result?.[0];
+        }
+        if (!result) throw new Error('No KQ data');
+        const meta = result.meta;
+        const closes = (result.indicators?.quote?.[0]?.close || []).filter(v => v!=null);
+        const changePct = meta.regularMarketChangePercent ?? ((meta.regularMarketPrice-meta.chartPreviousClose)/meta.chartPreviousClose*100);
+        const isUp = changePct >= 0;
+        dataArea.innerHTML = `
+          <div class="krx-name">${meta.shortName || code}</div>
+          <div class="krx-price-row">
+            <span class="krx-price">${formatPrice(meta.regularMarketPrice, meta.currency||'KRW')}</span>
+            <span class="krx-change ${isUp?'up':'down'}">${isUp?'+':''}${changePct.toFixed(2)}%</span>
+          </div>
+          <div class="krx-sparkline">${drawSparkline(closes)}</div>
+          <a class="krx-naver-link" href="${krxNaverUrl(sym)}" target="_blank" rel="noopener">네이버 금융에서 더 보기 →</a>
+        `;
+        return;
+      } catch {}
+    }
+    const linkLabel = sym.startsWith('US:') ? 'Yahoo Finance에서 보기 →' : '네이버 금융에서 보기 →';
+    dataArea.innerHTML = `<div class="krx-error">데이터 없음<br><a class="krx-naver-link" href="${krxNaverUrl(sym)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px;">${linkLabel}</a></div>`;
+  }
+}
+
+function renderKrMarket() {
+  const grid = document.getElementById('kr-market-row');
+  grid.innerHTML = '';
+  KR_SYMBOLS.forEach(sym => {
+    const code = sym.replace('KRX:','').replace('US:','');
+    const card = document.createElement('div');
+    card.className = 'watchlist-card';
+    card.innerHTML = `
+      <div class="watchlist-card-header">
+        <span class="symbol-label">${code}</span>
+      </div>
+      <div class="krx-data-area">
+        <div class="krx-loading"><div class="spinner-sm"></div> 불러오는 중...</div>
+      </div>
+    `;
+    grid.appendChild(card);
+    loadKrxCard(sym, card);
+  });
+}
+renderKrMarket();
+
+/* ════════════════════════════════════════
+   MARKET OVERVIEW (TradingView widget)
+════════════════════════════════════════ */
+const DEFAULT_MARKET_TABS = [
+  {
+    title: 'Indices', label: '지수',
+    symbols: [
+      { s: 'FOREXCOM:SPXUSD', d: 'S&P 500' },
+      { s: 'FOREXCOM:NSXUSD', d: 'Nasdaq' },
+      { s: 'FOREXCOM:DJI',    d: 'Dow Jones' },
+      { s: 'INDEX:NKY',       d: 'Nikkei 225' },
+      { s: 'INDEX:DEU40',     d: 'DAX' },
+      { s: 'INDEX:HSI',       d: 'Hang Seng' }
+    ]
+  },
+  {
+    title: 'Commodities', label: '원자재',
+    symbols: [
+      { s: 'TVC:GOLD',       d: 'Gold' },
+      { s: 'TVC:USOIL',      d: 'Crude Oil' },
+      { s: 'TVC:SILVER',     d: 'Silver' },
+      { s: 'TVC:NATURALGAS', d: 'Natural Gas' }
+    ]
+  },
+  {
+    title: 'Crypto', label: '암호화폐',
+    symbols: [
+      { s: 'BITSTAMP:BTCUSD', d: 'Bitcoin' },
+      { s: 'BITSTAMP:ETHUSD', d: 'Ethereum' }
+    ]
+  }
+];
+
+let activeMarketTab = 0;
+
+function loadMarketTabs() {
+  const s = localStorage.getItem('market_tabs_v2');
+  return s ? JSON.parse(s) : JSON.parse(JSON.stringify(DEFAULT_MARKET_TABS));
+}
+function saveMarketTabs(tabs) { localStorage.setItem('market_tabs_v2', JSON.stringify(tabs)); }
+
+function reloadMarketOverview() {
+  const tabs = loadMarketTabs();
+  const wrap = document.getElementById('market-widget-wrap');
+  wrap.innerHTML = '<div class="tradingview-widget-container" style="height:400px;"><div class="tradingview-widget-container__widget" style="height:100%;"></div></div>';
+  const s = document.createElement('script');
+  s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-market-overview.js';
+  s.async = true;
+  s.textContent = JSON.stringify({
+    colorTheme: 'dark', dateRange: '1D', showChart: true, locale: 'en',
+    isTransparent: true, showSymbolLogo: true, showFloatingTooltip: false,
+    width: '100%', height: '400',
+    tabs: tabs.map(t => ({ title: t.title, symbols: t.symbols, originalTitle: t.title }))
+  });
+  wrap.querySelector('.tradingview-widget-container').appendChild(s);
+}
+
+function renderMarketEditTags() {
+  const tabs = loadMarketTabs();
+  document.getElementById('market-edit-tags').innerHTML = tabs[activeMarketTab].symbols.map((sym, i) => `
+    <span class="sym-tag">${sym.d || sym.s}<button onclick="removeMarketSym(${i})">×</button></span>
+  `).join('');
+}
+function switchMarketTab(idx) {
+  activeMarketTab = idx;
+  document.querySelectorAll('#market-tab-btns .tab-btn').forEach((b,i) => b.classList.toggle('active', i===idx));
+  renderMarketEditTags();
+}
+function removeMarketSym(idx) {
+  const tabs = loadMarketTabs();
+  tabs[activeMarketTab].symbols.splice(idx,1);
+  saveMarketTabs(tabs); renderMarketEditTags();
+}
+function addMarketSym() {
+  const se = document.getElementById('market-add-sym');
+  const le = document.getElementById('market-add-label');
+  const sym = se.value.trim().toUpperCase();
+  if (!sym) return;
+  const tabs = loadMarketTabs();
+  tabs[activeMarketTab].symbols.push({ s: sym, d: le.value.trim() || sym.split(':').pop() });
+  saveMarketTabs(tabs); se.value=''; le.value=''; renderMarketEditTags();
+}
+function saveAndReloadMarket() { reloadMarketOverview(); toggleMarketEdit(false); }
+function toggleMarketEdit(force) {
+  const p = document.getElementById('market-edit-panel');
+  const b = document.getElementById('market-edit-toggle');
+  const show = force !== undefined ? force : p.style.display === 'none';
+  p.style.display = show ? 'block' : 'none';
+  b.classList.toggle('active', show);
+  if (show) renderMarketEditTags();
+}
+document.getElementById('market-add-sym').addEventListener('keydown', e => { if(e.key==='Enter') addMarketSym(); });
+reloadMarketOverview();
+
+/* ════════════════════════════════════════
+   WATCHLIST
+════════════════════════════════════════ */
+const DEFAULT_WATCHLIST = ['NASDAQ:AAPL','NASDAQ:NVDA','NASDAQ:TSLA','NASDAQ:MSFT','NASDAQ:AMZN'];
+
+function loadWatchlist() {
+  const s = localStorage.getItem('watchlist_v4');
+  return s ? JSON.parse(s) : [...DEFAULT_WATCHLIST];
+}
+function saveWatchlist(list) { localStorage.setItem('watchlist_v4', JSON.stringify(list)); }
+
+function normalizeSymbol(raw) {
+  const s = raw.trim().toUpperCase();
+  if (!s) return null;
+  if (s.includes(':')) return s;
+  if (/^\d{6}$/.test(s)) return `KRX:${s}`;
+  return `NASDAQ:${s}`;
+}
+
+function renderWatchlist() {
+  const list = loadWatchlist();
+  const grid = document.getElementById('watchlist-grid');
+  grid.innerHTML = '';
+  list.forEach((sym, idx) => {
+    const shortName = sym.split(':').pop();
+    const card = document.createElement('div');
+    card.className = 'watchlist-card';
+    if (isKrx(sym)) {
+      card.innerHTML = `
+        <div class="watchlist-card-header">
+          <span class="symbol-label">${shortName}</span>
+          <button class="btn-remove" onclick="removeSymbol(${idx})">×</button>
+        </div>
+        <div class="krx-data-area">
+          <div class="krx-loading"><div class="spinner-sm"></div> 불러오는 중...</div>
+        </div>
+      `;
+      grid.appendChild(card);
+      loadKrxCard(sym, card);
+    } else {
+      card.innerHTML = `
+        <div class="watchlist-card-header">
+          <span class="symbol-label">${shortName}</span>
+          <button class="btn-remove" onclick="removeSymbol(${idx})">×</button>
+        </div>
+        <div class="mini-chart">
+          <div class="tradingview-widget-container" style="height:100%;">
+            <div class="tradingview-widget-container__widget" style="height:100%;"></div>
+          </div>
+        </div>
+      `;
+      grid.appendChild(card);
+      const container = card.querySelector('.tradingview-widget-container');
+      const s = document.createElement('script');
+      s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js';
+      s.async = true;
+      s.textContent = JSON.stringify({
+        symbol: sym, width: '100%', height: '100%',
+        locale: 'en', dateRange: '1D', colorTheme: 'dark',
+        isTransparent: true, autosize: true, largeChartUrl: ''
+      });
+      container.appendChild(s);
+    }
+  });
+}
+
+function addSymbol() {
+  const input = document.getElementById('symbol-input');
+  const normalized = normalizeSymbol(input.value);
+  if (!normalized) return;
+  const list = loadWatchlist();
+  if (list.includes(normalized)) { input.value=''; return; }
+  list.push(normalized); saveWatchlist(list); input.value=''; renderWatchlist();
+}
+function removeSymbol(idx) {
+  const list = loadWatchlist(); list.splice(idx,1); saveWatchlist(list); renderWatchlist();
+}
+document.getElementById('symbol-input').addEventListener('keydown', e => { if(e.key==='Enter') addSymbol(); });
+renderWatchlist();
+
+/* ════════════════════════════════════════
+   NEWS
+════════════════════════════════════════ */
+const RSS_FEEDS = [
+  { url: 'https://feeds.marketwatch.com/marketwatch/topstories/', source: 'MarketWatch' },
+  { url: 'https://www.cnbc.com/id/10000664/device/rss/rss.html', source: 'CNBC' },
+  { url: 'https://feeds.finance.yahoo.com/rss/2.0/headline?s=%5EGSPC&region=US&lang=en-US', source: 'Yahoo Finance' }
+];
+
+function timeAgo(dateStr) {
+  const d = new Date(dateStr); if (isNaN(d)) return '';
+  const diff = Math.floor((Date.now()-d)/1000);
+  if (diff < 60) return '방금 전';
+  if (diff < 3600) return `${Math.floor(diff/60)}분 전`;
+  if (diff < 86400) return `${Math.floor(diff/3600)}시간 전`;
+  return `${Math.floor(diff/86400)}일 전`;
+}
+function stripHtml(html) {
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  return tmp.textContent || tmp.innerText || '';
+}
+
+async function fetchFeed(feed) {
+  // Primary: rss2json.com (handles CORS & XML parsing reliably)
+  try {
+    const url = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}&count=10`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === 'ok' && data.items?.length) {
+        return data.items.map(item => ({
+          title: item.title?.trim() || '',
+          summary: stripHtml(item.description || item.content || '').replace(/\s+/g,' ').trim().substring(0,160),
+          link: item.link || '#',
+          pubDate: item.pubDate || '',
+          source: feed.source
+        }));
+      }
+    }
+  } catch {}
+  // Fallback: allorigins proxy + XML parse
+  try {
+    const proxy = `https://api.allorigins.win/get?url=${encodeURIComponent(feed.url)}`;
+    const res = await fetch(proxy, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const xml = new DOMParser().parseFromString(data.contents, 'text/xml');
+    return Array.from(xml.querySelectorAll('item')).slice(0, 10).map(item => {
+      const rawDesc = item.querySelector('description')?.textContent || '';
+      const link = item.querySelector('link')?.textContent?.trim() ||
+                   item.querySelector('link')?.nextSibling?.textContent?.trim() || '#';
+      return {
+        title: item.querySelector('title')?.textContent?.trim() || '',
+        summary: stripHtml(rawDesc).replace(/\s+/g,' ').trim().substring(0,160),
+        link, pubDate: item.querySelector('pubDate')?.textContent || '', source: feed.source
+      };
+    });
+  } catch { return []; }
+}
+
+// Google Translate unofficial API — same quality as translate.google.com, no API key
+async function translateText(text) {
+  if (!text?.trim()) return text;
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=${encodeURIComponent(text)}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('translate failed');
+  const data = await res.json();
+  // Response: [[[translatedChunk, originalChunk], ...], null, "en"]
+  return data[0].map(chunk => chunk[0]).join('');
+}
+
+async function translateItem(title, summary) {
+  try {
+    // Translate title and summary separately for better quality
+    const [tTitle, tSummary] = await Promise.all([
+      translateText(title.substring(0, 500)),
+      summary ? translateText(summary.substring(0, 300)) : Promise.resolve('')
+    ]);
+    return { title: tTitle || title, summary: tSummary || summary };
+  } catch { return { title, summary }; }
+}
+
+async function loadNews() {
+  const grid = document.getElementById('news-grid');
+  const btn = document.getElementById('refresh-btn');
+  btn.classList.add('loading');
+  grid.innerHTML = '<div class="news-placeholder"><div class="spinner"></div><br>뉴스를 불러오는 중...</div>';
+  try {
+    const results = await Promise.allSettled(RSS_FEEDS.map(fetchFeed));
+    let allNews = results.filter(r=>r.status==='fulfilled').flatMap(r=>r.value);
+    allNews.sort((a,b)=>new Date(b.pubDate)-new Date(a.pubDate));
+    const seen = new Set();
+    allNews = allNews.filter(n => { const k=n.title.toLowerCase().substring(0,60); if(seen.has(k))return false; seen.add(k); return true; });
+    const top = allNews.slice(0,18);
+    if (!top.length) { grid.innerHTML='<div class="news-placeholder">뉴스를 불러오지 못했습니다.</div>'; return; }
+
+    function renderCards(items) {
+      grid.innerHTML = items.map(n => `
+        <a class="news-card" href="${n.link}" target="_blank" rel="noopener">
+          <div class="news-meta"><span class="news-source">${n.source}</span><span class="news-time">${timeAgo(n.pubDate)}</span></div>
+          <div class="news-title">${n.title}</div>
+          ${n.summary ? `<div class="news-summary">${n.summary}</div>` : ''}
+        </a>
+      `).join('');
+    }
+    renderCards(top);
+    const now = new Date();
+    document.getElementById('last-update').textContent = `마지막 업데이트: ${now.toLocaleTimeString('ko-KR')} · 번역 중...`;
+
+    const translated = [...top];
+    for (let i=0; i<top.length; i+=6) {
+      const batch = top.slice(i,i+6);
+      const res = await Promise.allSettled(batch.map(n=>translateItem(n.title,n.summary)));
+      res.forEach((r,j)=>{ if(r.status==='fulfilled') translated[i+j]={...top[i+j],...r.value}; });
+      renderCards(translated);
+    }
+    document.getElementById('last-update').textContent = `마지막 업데이트: ${now.toLocaleTimeString('ko-KR')}`;
+  } catch {
+    grid.innerHTML = '<div class="news-placeholder">오류가 발생했습니다.</div>';
+  } finally { btn.classList.remove('loading'); }
+}
+loadNews();
+setInterval(loadNews, 5*60*1000);
+
+/* ════════════════════════════════════════
+   INSIDER TRADING
+════════════════════════════════════════ */
+function formatValue(v) {
+  if (!v) return '-';
+  const n = parseFloat(v.replace(/[$,]/g,''));
+  if (isNaN(n)) return v;
+  if (n >= 1e9) return '$' + (n/1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return '$' + (n/1e3).toFixed(0) + 'K';
+  return '$' + n.toFixed(0);
+}
+
+// Try multiple CORS proxies; returns parsed JSON object
+async function fetchJsonViaProxy(apiUrl) {
+  // allorigins: wraps response in { contents: "..." }
+  try {
+    const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(apiUrl)}`, { signal: AbortSignal.timeout(10000) });
+    if (res.ok) {
+      const d = await res.json();
+      if (d.contents) return JSON.parse(d.contents);
+    }
+  } catch {}
+  // corsproxy.io: returns raw JSON directly
+  try {
+    const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(apiUrl)}`, { signal: AbortSignal.timeout(10000) });
+    if (res.ok) return await res.json();
+  } catch {}
+  throw new Error('All JSON proxies failed');
+}
+
+// Try multiple CORS proxies; returns raw HTML string
+async function fetchViaProxy(targetUrl) {
+  // allorigins: returns JSON { contents: "..." }
+  try {
+    const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(10000) });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.contents?.length > 500) return data.contents;
+    }
+  } catch {}
+  // corsproxy.io: returns raw HTML directly
+  try {
+    const res = await fetch(`https://corsproxy.io/?${encodeURIComponent(targetUrl)}`, { signal: AbortSignal.timeout(10000) });
+    if (res.ok) {
+      const text = await res.text();
+      if (text.length > 500) return text;
+    }
+  } catch {}
+  throw new Error('All proxies failed');
+}
+
+function renderInsiderTrades(trades) {
+  const grid = document.getElementById('insider-grid');
+  grid.innerHTML = trades.map(t => {
+    const isBuy = t.tradeType && (t.tradeType.includes('P') || t.tradeType.toLowerCase().includes('buy'));
+    const typeLabel = isBuy ? '매수' : '매도';
+    const typeClass = isBuy ? 'buy' : 'sell';
+    const link = t.tickerLink ? `https://openinsider.com${t.tickerLink}` : `https://openinsider.com/search?q=${t.ticker}`;
+    return `
+      <a class="insider-card" href="${link}" target="_blank" rel="noopener">
+        <div class="insider-card-top">
+          <span class="insider-ticker">${t.ticker}</span>
+          <span class="insider-type ${typeClass}">${typeLabel}</span>
+        </div>
+        <div class="insider-company">${t.company || '-'}</div>
+        <div class="insider-person">${t.insiderName || '-'} · ${t.title || '-'}</div>
+        <div class="insider-stats">
+          <div class="insider-stat">
+            <div class="insider-stat-label">가격</div>
+            <div class="insider-stat-value">${t.price || '-'}</div>
+          </div>
+          <div class="insider-stat">
+            <div class="insider-stat-label">수량</div>
+            <div class="insider-stat-value ${isBuy?'positive':'negative'}">${t.qty ? Number(t.qty.replace(/,/g,'')).toLocaleString() : '-'}</div>
+          </div>
+          <div class="insider-stat">
+            <div class="insider-stat-label">총액</div>
+            <div class="insider-stat-value ${isBuy?'positive':'negative'}">${formatValue(t.value)}</div>
+          </div>
+        </div>
+        <div class="insider-date">거래일 ${t.tradeDate || '-'} · 신고일 ${t.filingDate || '-'}</div>
+      </a>
+    `;
+  }).join('');
+}
+
+async function loadInsiderFromEdgar() {
+  // SEC EDGAR Form 4 Atom feed — official US gov data, no scraping, no proxy needed
+  // Actual title format: "4 - INSIDER NAME (CIK_NUMBER) (Filed: YYYY-MM-DD, Period of Report: YYYY-MM-DD)"
+  // Note: company name is NOT in the title — it's in the description field
+  const edgarUrl = 'https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&dateb=&owner=include&count=40&search_text=&output=atom';
+  const url = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(edgarUrl)}&count=30`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error('EDGAR fetch failed');
+  const data = await res.json();
+  if (data.status !== 'ok' || !data.items?.length) throw new Error('No EDGAR data');
+
+  const trades = data.items.map(item => {
+    const t = item.title || '';
+    // Correct regex: "4 - INSIDER NAME (CIK_NUMBER) (Filed: YYYY-MM-DD ...)"
+    const nameMatch = t.match(/^4\s*-\s*(.+?)\s*\(\d+\)/);
+    const dateMatch = t.match(/Filed:\s*([\d-]+)/);
+    const insiderName = nameMatch?.[1]?.trim() || t.replace(/^4\s*-\s*/,'').trim();
+    const filingDate  = dateMatch?.[1]?.trim() || item.pubDate?.slice(0,10) || '';
+    // Try to extract company (issuer) from description HTML
+    const descText = (item.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const coMatch  = descText.match(/Issuer[^:]*:\s*([^\n|<,;]+)/i);
+    const company  = coMatch?.[1]?.trim() || '—';
+    return { insiderName, company, filingDate, link: item.link || '#' };
+  }).filter(t => t.insiderName); // filter by insiderName, not company
+
+  if (!trades.length) throw new Error('No EDGAR trades parsed');
+
+  const grid = document.getElementById('insider-grid');
+  grid.innerHTML = trades.map(t => `
+    <a class="insider-card" href="${t.link}" target="_blank" rel="noopener">
+      <div class="insider-card-top">
+        <span class="insider-ticker" style="font-size:10px;letter-spacing:0;font-weight:700;">SEC Form 4</span>
+        <span class="insider-type buy">신고</span>
+      </div>
+      <div class="insider-company">${t.company}</div>
+      <div class="insider-person">${t.insiderName}</div>
+      <div class="insider-date">신고일 ${t.filingDate}</div>
+    </a>
+  `).join('');
+}
+
+async function loadInsider() {
+  const grid = document.getElementById('insider-grid');
+  const btn = document.getElementById('insider-refresh-btn');
+  btn.classList.add('loading');
+  grid.innerHTML = '<div class="insider-placeholder"><div class="spinner"></div><br>인사이더 데이터 불러오는 중...</div>';
+
+  try {
+    // Primary: SEC EDGAR official Atom feed via rss2json (most reliable, no scraping)
+    await loadInsiderFromEdgar();
+  } catch {
+    // Fallback: OpenInsider scraping via CORS proxies
+    try {
+      const html = await fetchViaProxy('https://openinsider.com/insider-purchases?fd=14');
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const rows = Array.from(doc.querySelectorAll('table.tinytable tbody tr'));
+      const trades = rows.slice(0, 24).map(row => {
+        const cells = row.querySelectorAll('td');
+        if (cells.length < 11) return null;
+        return {
+          ticker:      cells[3]?.textContent?.trim(),
+          company:     cells[4]?.textContent?.trim(),
+          insiderName: cells[5]?.textContent?.trim(),
+          title:       cells[6]?.textContent?.trim(),
+          tradeType:   cells[7]?.textContent?.trim(),
+          price:       cells[8]?.textContent?.trim(),
+          qty:         cells[9]?.textContent?.trim(),
+          value:       cells[11]?.textContent?.trim(),
+          filingDate:  cells[1]?.textContent?.trim(),
+          tradeDate:   cells[2]?.textContent?.trim(),
+          tickerLink:  cells[3]?.querySelector('a')?.getAttribute('href')
+        };
+      }).filter(t => t && t.ticker && t.ticker.length >= 1 && t.ticker.length <= 6);
+      if (!trades.length) throw new Error('No OpenInsider data');
+      renderInsiderTrades(trades);
+    } catch {
+      grid.innerHTML = `
+        <div class="insider-placeholder" style="grid-column:1/-1;">
+          <div style="margin-bottom:16px;color:var(--muted);font-size:12px;">데이터를 불러오지 못했습니다. 아래 사이트에서 직접 확인하세요.</div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <a href="https://openinsider.com/insider-purchases" target="_blank" rel="noopener" class="insider-source-link" style="padding:10px 18px;font-size:13px;">OpenInsider ↗</a>
+            <a href="https://www.secform4.com/" target="_blank" rel="noopener" class="insider-source-link" style="padding:10px 18px;font-size:13px;">SEC Form 4 ↗</a>
+            <a href="https://www.insiderdashboard.com/?tab=ceo-buys" target="_blank" rel="noopener" class="insider-source-link" style="padding:10px 18px;font-size:13px;">InsiderDashboard ↗</a>
+            <a href="http://insider-monitor.com/" target="_blank" rel="noopener" class="insider-source-link" style="padding:10px 18px;font-size:13px;">InsiderMonitor ↗</a>
+          </div>
+        </div>
+      `;
+    }
+  } finally { btn.classList.remove('loading'); }
+}
+loadInsider();
+setInterval(loadInsider, 15*60*1000);
+</script>
+
+</body>
+</html>
